@@ -1,7 +1,8 @@
 # LL2 算力与视频渠道（`beeftv-plugin-ll2`）
 
-BeefTV 官方内置插件，提供 **LL2 (DMC) (`https://api.ll2.cn`)** 的一键 BYOK 渠道配置面板以及 6 套异步视频生成/超分协议：
+BeefTV 官方内置插件，提供 **LL2 (DMC) (`https://api.ll2.cn`)** 的一键 BYOK 渠道配置面板以及 7 套异步视频生成/超分协议：
 
+- `ll2-magi-video`：MAGI-2（`/miga/v2/generations` + `/miga/v2/generations/{taskId}`）
 - `ll2-wan3-video`：Wan 3.0 / Wan 3.0 Prime（`/ali/api/v1/services/aigc/video-generation/video-synthesis` + `/ali/api/v1/tasks/{taskId}`）
 - `ll2-seedance-video`：Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5（`/seedance/api/v3/contents/generations/tasks`）
 - `ll2-vidu-video`：Vidu Q3 Pro / Turbo（`/vidu/ent/v2/text2video`、`img2video`、`start-end2video` + `/vidu/ent/v2/tasks/{taskId}/creations`）

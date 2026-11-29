@@ -812,6 +812,121 @@ test("infistar partner plugin exports valid preset, normalizes /v1 baseUrl, and 
   dispose();
 });
 
+test("ll2 builtin plugin adapts magi-2 video protocol, preset, and upgrades stale text profiles", async () => {
+  const pkg = JSON.parse(readFileSync(join(pluginsRoot, "beeftv-plugin-ll2/package.json"), "utf8"));
+  const providers = pkg.beeftv.contributes.providers;
+  const providerIds = providers.map((p) => p.id);
+  assert.ok(providerIds.includes("ll2-magi-video"), "beeftv-plugin-ll2 must declare ll2-magi-video provider");
+
+  const magiProvider = providers.find((p) => p.id === "ll2-magi-video");
+  assert.deepEqual(magiProvider.capabilities, ["video"]);
+  assert.equal(magiProvider.requiresPublicMediaUrls, true);
+  assert.deepEqual(magiProvider.mediaTransport, { image: "url", video: "url", audio: "url" });
+  assert.equal(magiProvider.create.method, "POST");
+  assert.equal(magiProvider.create.path, "/miga/v2/generations");
+  assert.equal(magiProvider.create.originPath, true);
+  assert.deepEqual(magiProvider.create.headers, { "Idempotency-Key": { $ref: "request.extra.idempotencyKey" } });
+  assert.equal(magiProvider.poll.method, "GET");
+  assert.equal(magiProvider.poll.path, "/miga/v2/generations/{{taskId}}");
+  assert.equal(magiProvider.poll.originPath, true);
+  assert.equal(magiProvider.response.resultEphemeral, true);
+
+  const mod = await import("../plugins/beeftv-plugin-ll2/client/index.js");
+  assert.equal(mod.BUILTIN_SERVICE_PRESET.id, "ll2");
+  assert.equal(mod.BUILTIN_SERVICE_PRESET.partner, true);
+
+  const allowedProtocols = new Set(["chat-completion", ...providerIds]);
+  for (const item of mod.LL2_PRESET_MODELS) {
+    assert.ok(allowedProtocols.has(item.protocol), `unexpected protocol ${item.protocol} on ${item.model}`);
+  }
+
+  const magiPreset = mod.LL2_PRESET_MODELS.find((item) => item.model === "magi-2");
+  assert.ok(magiPreset, "LL2_PRESET_MODELS must include magi-2");
+  assert.equal(magiPreset.capability, "video");
+  assert.equal(magiPreset.protocol, "ll2-magi-video");
+  assert.deepEqual(magiPreset.capabilityConfig.video.resolutions, ["1080p"]);
+  assert.equal(magiPreset.capabilityConfig.video.defaultResolution, "1080p");
+  assert.deepEqual(magiPreset.capabilityConfig.video.duration, { selection: "range", min: 4, max: 30, step: 1, default: 5 });
+  assert.deepEqual(magiPreset.capabilityConfig.video.ratios, ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]);
+  assert.equal(magiPreset.capabilityConfig.video.preferReferenceMode, true);
+  assert.deepEqual(magiPreset.capabilityConfig.video.operations, [
+    "text_to_video",
+    "image_to_video",
+    "reference_to_video",
+    "audio_to_video",
+  ]);
+  assert.equal(magiPreset.capabilityConfig.video.operationReferences, undefined);
+
+  const channel = mod.buildLL2ModelChannel({ apiKey: "sk-test-placeholder" });
+  assert.ok(channel.models.includes("magi-2"));
+  const channelMagi = channel.modelProfiles.find((p) => p.model === "magi-2");
+  assert.equal(channelMagi.capability, "video");
+  assert.equal(channelMagi.protocol, "ll2-magi-video");
+
+  const ll2Channel = { id: "ll2", baseUrl: "https://api.ll2.cn" };
+  const upgradedFromText = mod.upgradeLL2ModelProfile(
+    { model: "magi-2", capability: "text", protocol: "chat-completion", authType: "bearer" },
+    ll2Channel,
+  );
+  assert.equal(upgradedFromText.capability, "video");
+  assert.equal(upgradedFromText.protocol, "ll2-magi-video");
+  assert.equal(upgradedFromText.displayName, "MAGI-2");
+  assert.equal(upgradedFromText.capabilityConfig.video.defaultResolution, "1080p");
+  assert.equal(mod.upgradeLL2ModelProfile(upgradedFromText, ll2Channel), upgradedFromText);
+
+  const upgradedFromUserText = mod.upgradeLL2ModelProfile(
+    {
+      model: "magi-2",
+      capability: "text",
+      protocol: "chat-completion",
+      capabilitySource: "user",
+      capabilityConfig: { version: 1, text: { streaming: true } },
+    },
+    ll2Channel,
+  );
+  assert.equal(upgradedFromUserText.capability, "video");
+  assert.equal(upgradedFromUserText.protocol, "ll2-magi-video");
+  assert.equal(upgradedFromUserText.capabilitySource, undefined);
+  assert.equal(upgradedFromUserText.capabilityConfig.video.defaultResolution, "1080p");
+  assert.equal(mod.upgradeLL2ModelProfile(upgradedFromUserText, ll2Channel), upgradedFromUserText);
+
+  const upgradedFromUserVideo = mod.upgradeLL2ModelProfile(
+    {
+      model: "magi-2",
+      capability: "video",
+      protocol: "newapi",
+      capabilitySource: "user",
+      capabilityConfig: {
+        version: 1,
+        video: { resolutions: ["720p"], defaultResolution: "720p", ratios: ["adaptive", "16:9"], defaultRatio: "adaptive" },
+      },
+    },
+    ll2Channel,
+  );
+  assert.equal(upgradedFromUserVideo.protocol, "ll2-magi-video");
+  assert.deepEqual(upgradedFromUserVideo.capabilityConfig.video.resolutions, ["1080p"]);
+  assert.equal(upgradedFromUserVideo.capabilityConfig.video.defaultResolution, "1080p");
+  assert.deepEqual(upgradedFromUserVideo.capabilityConfig.video.ratios, ["16:9"]);
+  assert.equal(upgradedFromUserVideo.capabilityConfig.video.defaultRatio, "16:9");
+  assert.equal(mod.upgradeLL2ModelProfile(upgradedFromUserVideo, ll2Channel), upgradedFromUserVideo);
+
+  const slots = [];
+  const React = createStubReact();
+  const dispose = mod.activate({
+    React,
+    config: { get: (_key, fallback = "") => fallback },
+    channels: { list: () => [] },
+    contribute: (slot, payload) => {
+      slots.push({ slot, payload });
+      return () => {};
+    },
+  });
+  const rendered = slots[0].payload.component({ config: {} });
+  const texts = findTextNodes(rendered).join(" ");
+  assert.match(texts, /MAGI-2/);
+  dispose();
+});
+
 test("registry.json entries match plugin manifests and dist tarballs without bare npm collisions", async () => {
   await validateCatalogRepository(repoRoot);
   assert.throws(() => validateStrictHTTPSUrl("http://hub.ll2.cn", "keysUrl"));

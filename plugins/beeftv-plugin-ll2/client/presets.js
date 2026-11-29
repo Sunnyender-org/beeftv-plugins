@@ -40,6 +40,38 @@ const DEFAULT_VIDEO_REFERENCES = {
   maxTotalReferences: 0,
 };
 
+const MAGI2_VIDEO_CAPABILITY = {
+  version: 1,
+  video: {
+    references: {
+      ...DEFAULT_VIDEO_REFERENCES,
+      promptMaxChars: 15000,
+      maxImages: 10,
+      maxImageBytes: 30 * 1024 * 1024,
+      maxVideos: 5,
+      maxVideoBytes: 200 * 1024 * 1024,
+      minVideoDurationSeconds: 2,
+      maxVideoDurationSeconds: 30,
+      maxVideoTotalDurationSeconds: 0,
+      maxAudios: 5,
+      maxAudioBytes: 15 * 1024 * 1024,
+      minAudioDurationSeconds: 0,
+      maxAudioDurationSeconds: 0,
+      maxAudioTotalDurationSeconds: 0,
+    },
+    duration: { selection: "range", min: 4, max: 30, step: 1, default: 5 },
+    ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    defaultRatio: "16:9",
+    resolutions: ["1080p"],
+    defaultResolution: "1080p",
+    generateAudio: { supported: true, default: true },
+    watermark: { supported: false, default: false },
+    preferReferenceMode: true,
+    operations: ["text_to_video", "image_to_video", "reference_to_video", "audio_to_video"],
+    defaultOperation: "text_to_video",
+  },
+};
+
 const WAN3_VIDEO_CAPABILITY = {
   version: 1,
   video: {
@@ -136,6 +168,15 @@ export const LL2_PRESET_MODELS = [
         thinking: true,
       },
     },
+  },
+  {
+    model: "magi-2",
+    displayName: "MAGI-2",
+    family: "MAGI-2",
+    capability: "video",
+    protocol: "ll2-magi-video",
+    endpoint: "POST /miga/v2/generations",
+    capabilityConfig: MAGI2_VIDEO_CAPABILITY,
   },
   {
     model: "wan3.0-video",
@@ -545,9 +586,10 @@ export function upgradeLL2ModelProfile(profile, channel, presetModels = LL2_PRES
     }
   }
 
-  // 用户此前通过「读取模型」勾选但当时尚未纳入预置的模型（如 wan3.0-video 落到了通用 newapi），
+  // 用户此前通过「读取模型」勾选但当时尚未纳入预置的模型（如 magi-2 落到文本、wan3.0-video 落到通用 newapi），
   // 在插件升级后自动切回对应的 LL2 专属协议与参数规格。
   if (next.protocol !== preset.protocol || next.capability !== preset.capability) {
+    const capabilityChanged = next.capability !== preset.capability;
     next = {
       ...next,
       displayName: next.displayName || preset.displayName,
@@ -555,7 +597,14 @@ export function upgradeLL2ModelProfile(profile, channel, presetModels = LL2_PRES
       protocol: preset.protocol,
       authType: "bearer",
     };
-    if (next.capabilitySource !== "user") {
+    if (capabilityChanged) {
+      delete next.capabilitySource;
+    }
+    if (
+      capabilityChanged ||
+      next.capabilitySource !== "user" ||
+      (preset.capability === "video" && !next.capabilityConfig?.video)
+    ) {
       return {
         ...next,
         capabilityConfig: structuredClone(preset.capabilityConfig),

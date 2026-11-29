@@ -10,6 +10,7 @@
 
 | Provider ID | 适用模型 | 创建接口 | 轮询接口 |
 | --- | --- | --- | --- |
+| `ll2-magi-video` | `magi-2` | `POST /miga/v2/generations` | `GET /miga/v2/generations/{{taskId}}` |
 | `ll2-wan3-video` | `wan3.0-video`、`wan3.0-video-prime` | `POST /ali/api/v1/services/aigc/video-generation/video-synthesis` | `GET /ali/api/v1/tasks/{{taskId}}` |
 | `ll2-seedance-video` | `doubao-seedance-2-0-fast`、`doubao-seedance-2-0-mini`、`doubao-seedance-2-0`、`doubao-seedance-2-5` | `POST /seedance/api/v3/contents/generations/tasks` | `GET /seedance/api/v3/contents/generations/tasks/{{taskId}}` |
 | `ll2-vidu-video` | `viduq3-turbo`、`viduq3-pro` | `POST /vidu/ent/v2/{text2video\|img2video\|start-end2video}` | `GET /vidu/ent/v2/tasks/{{taskId}}/creations` |

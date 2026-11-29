@@ -1,7 +1,7 @@
 {
   "name": "beeftv-plugin-ll2",
-  "version": "1.1.1",
-  "description": "内置 LL2 (DMC) 算力与视频渠道插件，支持填写 API Key 一键同步 DeepSeek V4.1、Wan 3.0、Seedance 2.0/2.5、Vidu Q3、MiniMax H3、Super Vega 1.0/1.5 与 Auto HD 超分模型。",
+  "version": "1.2.0",
+  "description": "内置 LL2 (DMC) 算力与视频渠道插件，支持填写 API Key 一键同步 DeepSeek V4.1、MAGI-2、Wan 3.0、Seedance 2.0/2.5、Vidu Q3、MiniMax H3、Super Vega 1.0/1.5 与 Auto HD 超分模型。",
   "type": "module",
   "main": "./client/index.js",
   "license": "Apache-2.0",
@@ -9,6 +9,7 @@
     "beeftv-plugin",
     "ll2",
     "video",
+    "magi-2",
     "wan3",
     "seedance",
     "vidu",
@@ -2799,6 +2800,430 @@
               "message",
               "output.message",
               "error.message"
+            ],
+            "resultEphemeral": true
+          }
+        },
+        {
+          "id": "ll2-magi-video",
+          "label": "LL2 MAGI-2 Video",
+          "capabilities": [
+            "video"
+          ],
+          "scopes": [
+            "admin.system-channel",
+            "user.custom-channel",
+            "canvas",
+            "creation",
+            "agent"
+          ],
+          "baseUrl": "https://api.ll2.cn",
+          "requiresPublicMediaUrls": true,
+          "mediaTransport": {
+            "image": "url",
+            "video": "url",
+            "audio": "url"
+          },
+          "auth": {
+            "type": "bearer",
+            "field": "apiKey"
+          },
+          "parameters": [
+            {
+              "name": "model",
+              "type": "string",
+              "required": true,
+              "mapping": "model",
+              "description": "MAGI-2 视频模型 ID（magi-2）。"
+            },
+            {
+              "name": "prompt",
+              "type": "string",
+              "required": true,
+              "mapping": "parts[type=text].text",
+              "description": "视频提示词（非空，最多 15,000 个字符）。"
+            },
+            {
+              "name": "images",
+              "type": "media[]",
+              "required": false,
+              "mapping": "parts[type=reference_image].image.url",
+              "description": "参考图片（最多 10 张，公网 HTTPS 直链）。"
+            },
+            {
+              "name": "videos",
+              "type": "media[]",
+              "required": false,
+              "mapping": "parts[type=reference_video].video.url",
+              "description": "参考视频（最多 5 段，单段 2–30 秒，公网 HTTPS 直链）。"
+            },
+            {
+              "name": "audios",
+              "type": "media[]",
+              "required": false,
+              "mapping": "parts[type=reference_audio].audio.url",
+              "description": "参考音频（最多 5 段，公网 HTTPS 直链）。"
+            },
+            {
+              "name": "duration",
+              "type": "integer",
+              "required": true,
+              "mapping": "duration",
+              "description": "成片时长（4–30 秒整数，默认 5 秒）。"
+            },
+            {
+              "name": "aspectRatio",
+              "type": "string",
+              "required": true,
+              "mapping": "aspectRatio",
+              "description": "画幅比例（21:9、16:9、4:3、1:1、3:4、9:16）。"
+            },
+            {
+              "name": "resolution",
+              "type": "string",
+              "required": false,
+              "mapping": "resolution",
+              "description": "固定输出 1080p。"
+            },
+            {
+              "name": "generateAudio",
+              "type": "boolean",
+              "required": false,
+              "mapping": "generateAudio",
+              "description": "是否为成片生成音频（默认 true）。"
+            },
+            {
+              "name": "seed",
+              "type": "integer",
+              "required": false,
+              "mapping": "seed",
+              "description": "随机种子（可选；省略或传 -1 时由上游随机生成，可通过 providerOptions.ll2-magi-video.seed 传入）。"
+            }
+          ],
+          "validations": [
+            {
+              "assert": {
+                "$gt": [
+                  {
+                    "$len": {
+                      "$trim": {
+                        "$ref": "request.prompt"
+                      }
+                    }
+                  },
+                  0
+                ]
+              },
+              "message": "MAGI-2 需要填写非空视频提示词"
+            },
+            {
+              "assert": {
+                "$lte": [
+                  {
+                    "$len": {
+                      "$trim": {
+                        "$ref": "request.prompt"
+                      }
+                    }
+                  },
+                  15000
+                ]
+              },
+              "message": "MAGI-2 提示词最多支持 15,000 个字符"
+            },
+            {
+              "assert": {
+                "$or": [
+                  {
+                    "$eq": [
+                      {
+                        "$ref": "request.duration"
+                      },
+                      0
+                    ]
+                  },
+                  {
+                    "$and": [
+                      {
+                        "$gte": [
+                          {
+                            "$ref": "request.duration"
+                          },
+                          4
+                        ]
+                      },
+                      {
+                        "$lte": [
+                          {
+                            "$ref": "request.duration"
+                          },
+                          30
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "message": "MAGI-2 成片时长仅支持 4–30 秒整数"
+            },
+            {
+              "assert": {
+                "$lte": [
+                  {
+                    "$len": {
+                      "$ref": "request.images"
+                    }
+                  },
+                  10
+                ]
+              },
+              "message": "MAGI-2 最多支持 10 张参考图片"
+            },
+            {
+              "assert": {
+                "$lte": [
+                  {
+                    "$len": {
+                      "$ref": "request.videos"
+                    }
+                  },
+                  5
+                ]
+              },
+              "message": "MAGI-2 最多支持 5 段参考视频"
+            },
+            {
+              "assert": {
+                "$lte": [
+                  {
+                    "$len": {
+                      "$ref": "request.audios"
+                    }
+                  },
+                  5
+                ]
+              },
+              "message": "MAGI-2 最多支持 5 段参考音频"
+            }
+          ],
+          "create": {
+            "method": "POST",
+            "path": "/miga/v2/generations",
+            "originPath": true,
+            "contentType": "application/json",
+            "headers": {
+              "Idempotency-Key": {
+                "$ref": "request.extra.idempotencyKey"
+              }
+            },
+            "body": {
+              "model": {
+                "$ref": "request.model"
+              },
+              "parts": {
+                "$concatArrays": [
+                  [
+                    {
+                      "type": "text",
+                      "text": {
+                        "$trim": {
+                          "$ref": "request.prompt"
+                        }
+                      }
+                    }
+                  ],
+                  {
+                    "$map": {
+                      "from": {
+                        "$sortByOrder": {
+                          "$ref": "request.images"
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "type": "reference_image",
+                        "image": {
+                          "url": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "$map": {
+                      "from": {
+                        "$sortByOrder": {
+                          "$ref": "request.videos"
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "type": "reference_video",
+                        "video": {
+                          "url": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "$map": {
+                      "from": {
+                        "$sortByOrder": {
+                          "$ref": "request.audios"
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "type": "reference_audio",
+                        "audio": {
+                          "url": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "duration": {
+                "$if": {
+                  "condition": {
+                    "$gte": [
+                      {
+                        "$ref": "request.duration"
+                      },
+                      4
+                    ]
+                  },
+                  "then": {
+                    "$ref": "request.duration"
+                  },
+                  "else": 5
+                }
+              },
+              "aspectRatio": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$trim": {
+                          "$ref": "request.aspectRatio"
+                        }
+                      },
+                      [
+                        "21:9",
+                        "16:9",
+                        "4:3",
+                        "1:1",
+                        "3:4",
+                        "9:16"
+                      ]
+                    ]
+                  },
+                  "then": {
+                    "$trim": {
+                      "$ref": "request.aspectRatio"
+                    }
+                  },
+                  "else": "16:9"
+                }
+              },
+              "resolution": "1080p",
+              "generateAudio": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.extra.generateAudio"
+                  },
+                  {
+                    "$if": {
+                      "condition": {
+                        "$ref": "request.generateAudio"
+                      },
+                      "then": true
+                    }
+                  }
+                ]
+              },
+              "seed": {
+                "$omitEmpty": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.providerOptions.ll2-magi-video.seed"
+                    },
+                    {
+                      "$ref": "request.extra.seed"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "poll": {
+            "method": "GET",
+            "path": "/miga/v2/generations/{{taskId}}",
+            "originPath": true
+          },
+          "response": {
+            "taskId": {
+              "$coalesce": [
+                {
+                  "$ref": "response.id"
+                },
+                {
+                  "$ref": "response.task_id"
+                },
+                {
+                  "$ref": "taskId"
+                }
+              ]
+            },
+            "status": {
+              "$coalesce": [
+                {
+                  "$ref": "response.status"
+                },
+                "pending"
+              ]
+            },
+            "message": {
+              "$coalesce": [
+                {
+                  "$ref": "response.error.message"
+                },
+                {
+                  "$ref": "response.message"
+                }
+              ]
+            },
+            "videos": {
+              "$coalesce": [
+                {
+                  "$ref": "response.output.videoUrl"
+                },
+                {
+                  "$ref": "response.output.video_url"
+                },
+                {
+                  "$ref": "response.videoUrl"
+                },
+                {
+                  "$ref": "response.video_url"
+                },
+                {
+                  "$ref": "response.url"
+                }
+              ]
+            },
+            "errorPaths": [
+              "error.code",
+              "code"
+            ],
+            "messagePaths": [
+              "error.message",
+              "message"
             ],
             "resultEphemeral": true
           }
