@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-09",
   "builtins": [
     {
       "id": "beeftv-plugin-ll2",
@@ -326,6 +326,28 @@
         "画布节点",
         "商品主图",
         "助手工具"
+      ]
+    },
+    {
+      "id": "beeftv-plugin-service-manager",
+      "packageName": "beeftv-plugin-service-manager",
+      "npm": "beeftv-plugin-service-manager",
+      "name": "端口管理",
+      "version": "1.0.0",
+      "description": "把本机多个 ComfyUI 实例、本地大模型和语音服务统一管起来：自动编号建实例、按 GPU 轮转分配、空闲休眠与显存回收，内置多节点任务调度，画布上用一个固定框架节点查看全部服务状态。",
+      "author": "乐先生",
+      "category": "生成服务",
+      "recommended": true,
+      "repo": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-service-manager",
+      "readme": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@main/plugins/beeftv-plugin-service-manager/README.md",
+      "tarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@main/dist/beeftv-plugin-service-manager-1.0.0.tgz",
+      "mirrorTarball": "https://fastly.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@main/dist/beeftv-plugin-service-manager-1.0.0.tgz",
+      "sha256": "86dbaa7c0f99de3540fc9b9e70126e9760589dd200715714dd26a47b9dd567e9",
+      "tags": [
+        "ComfyUI",
+        "端口管理",
+        "多实例调度",
+        "画布节点"
       ]
     }
   ]

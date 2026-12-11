@@ -1,0 +1,105 @@
+{
+  "manager": {
+    "host": "127.0.0.1",
+    "port": 18080,
+    "autoStartDelayMs": 15000
+  },
+  "services": [
+    {
+      "id": "comfyui",
+      "name": "ComfyUI 01",
+      "kind": "comfy",
+      "autoStart": false,
+      "lazyStart": true,
+      "startOrder": 1,
+      "startTimeoutMs": 120000,
+      "vramNeedMB": 800,
+      "port": 8188,
+      "parallel": null,
+      "models": [],
+      "url": "http://127.0.0.1:8188",
+      "weight": 1,
+      "maxConcurrency": 1
+    },
+    {
+      "id": "comfyui-2",
+      "name": "ComfyUI 02",
+      "kind": "comfy",
+      "autoStart": false,
+      "lazyStart": true,
+      "startOrder": 1.1,
+      "startTimeoutMs": 120000,
+      "vramNeedMB": 800,
+      "port": 8189,
+      "parallel": null,
+      "models": [],
+      "url": "http://127.0.0.1:8189",
+      "weight": 1,
+      "maxConcurrency": 1
+    },
+    {
+      "id": "text",
+      "name": "文本助手",
+      "kind": "llm",
+      "autoStart": false,
+      "lazyStart": true,
+      "startOrder": 3,
+      "vramNeedMB": 9500,
+      "port": 18081,
+      "parallel": 1,
+      "models": [],
+      "url": "http://127.0.0.1:18081/v1"
+    },
+    {
+      "id": "vl",
+      "name": "多模态助手",
+      "kind": "llm",
+      "autoStart": false,
+      "lazyStart": true,
+      "startOrder": 4,
+      "vramNeedMB": 5800,
+      "port": 18082,
+      "parallel": 1,
+      "models": [],
+      "url": "http://127.0.0.1:18082/v1"
+    },
+    {
+      "id": "whisper",
+      "name": "字幕生成工具",
+      "kind": "http",
+      "autoStart": false,
+      "lazyStart": true,
+      "startOrder": 2,
+      "vramNeedMB": 2500,
+      "startTimeoutMs": 180000,
+      "port": 8080,
+      "parallel": null,
+      "fixedPort": true,
+      "models": [],
+      "url": "http://127.0.0.1:8080"
+    }
+  ],
+  "comfyNodes": [],
+  "dispatcher": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 18090,
+    "outputDir": "data/dispatch",
+    "pollIntervalMs": 1000,
+    "submitTimeoutMs": 30000,
+    "downloadTimeoutMs": 120000
+  },
+  "cloud": {
+    "provider": "",
+    "apiBase": "",
+    "region": "",
+    "zone": "",
+    "projectId": "",
+    "autoManage": false,
+    "ssh": {
+      "user": "root",
+      "port": 22,
+      "keyPath": ""
+    }
+  }
+}

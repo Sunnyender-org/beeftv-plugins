@@ -1,0 +1,66 @@
+{
+  "name": "beeftv-plugin-service-manager",
+  "version": "1.0.0",
+  "description": "BeefTV 端口整合 V1.0：同一个插件同时提供端口管理工作台、端口管理画布节点和 ComfyUI provider；画布节点是固定的 1200×780 框，内容按原生像素排版（字 13px 不动、不缩放不换算），画布放大缩小时框和内容一起等比放大缩小；画布缩得很小时双击节点弹出全屏浮层（浏览器顶层 dialog，不受画布缩放影响）放大查看，浮层里滚轮滚页面、Esc 关闭；节点内滚轮同样是滚页面而不缩放画布；支持 ComfyUI 01/02/03… 无上限自动编号，新增本地 ComfyUI 时弹出抽屉填写部署目录和端口，自动创建实例数据目录、复用引擎与模型、按 GPU 轮转分配；内置 18090 多节点调度、云端实例管理、任务回传和自定义工作流适配。",
+  "keywords": [
+    "beeftv-plugin",
+    "comfyui",
+    "service-manager",
+    "canvas"
+  ],
+  "type": "module",
+  "main": "./client/index.js",
+  "license": "Apache-2.0",
+  "pi": {
+    "extensions": [
+      "./extensions/index.ts"
+    ]
+  },
+  "beeftv": {
+    "name": "端口管理",
+    "client": "./client/index.js",
+    "surfaces": [
+      "fullscreen",
+      "node"
+    ],
+    "permissions": [
+      "ui.slot"
+    ],
+    "contributes": {
+      "providers": [
+        {
+          "id": "comfyui-cluster",
+          "label": "ComfyUI（端口调度）",
+          "module": "./provider.mjs",
+          "capabilities": [
+            "image",
+            "video",
+            "audio"
+          ],
+          "scopes": [
+            "user.custom-channel",
+            "canvas",
+            "creation",
+            "agent"
+          ],
+          "baseUrl": "http://127.0.0.1:18090",
+          "auth": {
+            "type": "none"
+          }
+        }
+      ],
+      "canvasNodes": [
+        {
+          "id": "service-manager",
+          "label": "端口管理",
+          "defaultTitle": "端口管理",
+          "defaultSize": {
+            "width": 1200,
+            "height": 780
+          },
+          "renderer": "client"
+        }
+      ]
+    }
+  }
+}

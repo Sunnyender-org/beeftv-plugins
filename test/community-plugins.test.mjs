@@ -70,6 +70,7 @@ const COMMUNITY_DIRS = [
   "beeftv-plugin-media-conversion",
 ];
 const OFFICIAL_IDS = [
+  "beeftv-plugin-service-manager",
   "beeftv-plugin-character-replacement",
   "beeftv-plugin-colab",
   "beeftv-plugin-comfyui",
