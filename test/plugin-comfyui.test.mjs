@@ -724,3 +724,272 @@ test("video params edge cases: shared square primitive, non-aspect ratio combo d
   assert.deepEqual(chained.graph["10:1"].inputs.value, ["1", 0]);
   assert.deepEqual(chained.graph["10:2"].inputs.value, ["1", 1]);
 });
+
+test("regression: zero/negative dimensions never produce Infinity, NaN, or collapsed sizes", () => {
+  // 1. resolution-only with width=0 (ImageResizeKJv2 auto-preserve ratio) must skip instead of writing Infinity/null
+  const zeroW = prepareWorkflow(
+    {
+      "1": { class_type: "LoadImage", inputs: { image: "in.png" } },
+      "2": { class_type: "ImageResizeKJv2", inputs: { image: ["1", 0], width: 0, height: 720 } },
+      "3": { class_type: "GetImageSize", inputs: { image: ["2", 0] } },
+      "4": { class_type: "WanImageToVideo", inputs: { start_image: ["2", 0], width: ["3", 0], height: ["3", 1], length: 81 } },
+      "5": { class_type: "SaveVideo", inputs: { video: ["4", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(zeroW, { capability: "video", resolution: "720p" });
+  assert.equal(zeroW.graph["2"].inputs.width, 0);
+  assert.equal(zeroW.graph["2"].inputs.height, 720);
+
+  // 2. resolution-only with height=0 must skip instead of computing 1280/1 -> 921600
+  const zeroH = prepareWorkflow(
+    {
+      "1": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: 1280, height: 0, length: 81 } },
+      "2": { class_type: "SaveVideo", inputs: { video: ["1", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(zeroH, { capability: "video", resolution: "720p" });
+  assert.equal(zeroH.graph["1"].inputs.width, 1280);
+  assert.equal(zeroH.graph["1"].inputs.height, 0);
+
+  // 3. image tier resolution-only with width=0 must skip (no NaN or gcd hang)
+  const zeroImage = prepareWorkflow(
+    {
+      "1": { class_type: "EmptySD3LatentImage", inputs: { width: 0, height: 720, batch_size: 1 } },
+      "2": { class_type: "SaveImage", inputs: { images: ["1", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(zeroImage, { capability: "image", resolution: "2k" });
+  assert.equal(zeroImage.graph["1"].inputs.width, 0);
+  assert.equal(zeroImage.graph["1"].inputs.height, 720);
+
+  // 4. aspectRatio-only with one side > 0 uses maxSide**2 instead of collapsing to 16x32
+  const aspectOneZero = prepareWorkflow(
+    {
+      "1": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: 0, height: 720, length: 81 } },
+      "2": { class_type: "SaveVideo", inputs: { video: ["1", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(aspectOneZero, { capability: "video", aspectRatio: "9:16" });
+  assert.equal(aspectOneZero.graph["1"].inputs.width, 544);
+  assert.equal(aspectOneZero.graph["1"].inputs.height, 960);
+
+  // 5. aspectRatio-only with both sides 0 or negative skips cleanly
+  for (const [w, h] of [[0, 0], [-1, -1]]) {
+    const bothInvalid = prepareWorkflow(
+      {
+        "1": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: w, height: h, length: 81 } },
+        "2": { class_type: "SaveVideo", inputs: { video: ["1", 0] } },
+      },
+      null,
+    );
+    applyWorkflowParameters(bothInvalid, { capability: "video", aspectRatio: "9:16" });
+    assert.equal(bothInvalid.graph["1"].inputs.width, w);
+    assert.equal(bothInvalid.graph["1"].inputs.height, h);
+  }
+
+  // 6. explicit aspectRatio + resolution still overrides zero-dimension placeholder cleanly
+  const explicitOverride = prepareWorkflow(
+    {
+      "1": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: 0, height: 720, length: 81 } },
+      "2": { class_type: "SaveVideo", inputs: { video: ["1", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(explicitOverride, { capability: "video", aspectRatio: "9:16", resolution: "720p" });
+  assert.equal(explicitOverride.graph["1"].inputs.width, 720);
+  assert.equal(explicitOverride.graph["1"].inputs.height, 1280);
+});
+
+test("regression: GetImageSize preserves width/height axis through ComfyMathExpression and PrimitiveInt", () => {
+  // 1. ImageResizeKJv2 -> GetImageSize -> ComfyMathExpression("a/2") -> EmptyLTXVLatentVideo
+  const mathViaGetSize = prepareWorkflow(
+    {
+      "1": { class_type: "LoadImage", inputs: { image: "in.png" } },
+      "2": { class_type: "ImageResizeKJv2", inputs: { image: ["1", 0], width: 1280, height: 720 } },
+      "3": { class_type: "GetImageSize", inputs: { image: ["2", 0] } },
+      "4": { class_type: "ComfyMathExpression", inputs: { expression: "a/2", "values.a": ["3", 0] } },
+      "5": { class_type: "ComfyMathExpression", inputs: { expression: "a/2", "values.a": ["3", 1] } },
+      "6": { class_type: "EmptyLTXVLatentVideo", inputs: { width: ["4", 1], height: ["5", 1], length: 121 } },
+      "7": { class_type: "SaveVideo", inputs: { video: ["6", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(mathViaGetSize, { capability: "video", aspectRatio: "9:16", resolution: "720p" });
+  assert.equal(mathViaGetSize.graph["2"].inputs.width, 704);
+  assert.equal(mathViaGetSize.graph["2"].inputs.height, 1280);
+  assert.deepEqual(mathViaGetSize.graph["6"].inputs.width, ["4", 1]);
+  assert.deepEqual(mathViaGetSize.graph["6"].inputs.height, ["5", 1]);
+
+  // 2. ResizeImageMaskNode -> GetImageSize -> PrimitiveInt -> ComfyMathExpression("a/2") -> EmptyLTXVLatentVideo
+  const primAndMathViaGetSize = prepareWorkflow(
+    {
+      "1": { class_type: "LoadImage", inputs: { image: "in.png" } },
+      "2": { class_type: "ResizeImageMaskNode", inputs: { input: ["1", 0], "resize_type.width": 1280, "resize_type.height": 720 } },
+      "3": { class_type: "GetImageSize", inputs: { image: ["2", 0] } },
+      "4": { class_type: "PrimitiveInt", inputs: { value: ["3", 0] } },
+      "5": { class_type: "PrimitiveInt", inputs: { value: ["3", 1] } },
+      "6": { class_type: "ComfyMathExpression", inputs: { expression: "a/2", "values.a": ["4", 0] } },
+      "7": { class_type: "ComfyMathExpression", inputs: { expression: "a/2", "values.a": ["5", 0] } },
+      "8": { class_type: "EmptyLTXVLatentVideo", inputs: { width: ["6", 1], height: ["7", 1], length: 121 } },
+      "9": { class_type: "SaveVideo", inputs: { video: ["8", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(primAndMathViaGetSize, { capability: "video", aspectRatio: "9:16", resolution: "720p" });
+  assert.equal(primAndMathViaGetSize.graph["2"].inputs["resize_type.width"], 704);
+  assert.equal(primAndMathViaGetSize.graph["2"].inputs["resize_type.height"], 1280);
+
+  // 3. GetImageSizeAndCount (slot 0=image, slot 1=width, slot 2=height) preserves axis without swapping
+  const getSizeAndCount = prepareWorkflow(
+    {
+      "1": { class_type: "LoadImage", inputs: { image: "in.png" } },
+      "2": { class_type: "ImageResizeKJv2", inputs: { image: ["1", 0], width: 1280, height: 720 } },
+      "3": { class_type: "GetImageSizeAndCount", inputs: { image: ["2", 0] } },
+      "4": { class_type: "ComfyMathExpression", inputs: { expression: "a/2", "values.a": ["3", 1] } },
+      "5": { class_type: "ComfyMathExpression", inputs: { expression: "a/2", "values.a": ["3", 2] } },
+      "6": { class_type: "EmptyLTXVLatentVideo", inputs: { width: ["4", 1], height: ["5", 1], length: 121 } },
+      "7": { class_type: "SaveVideo", inputs: { video: ["6", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(getSizeAndCount, { capability: "video", aspectRatio: "9:16", resolution: "720p" });
+  assert.equal(getSizeAndCount.graph["2"].inputs.width, 704);
+  assert.equal(getSizeAndCount.graph["2"].inputs.height, 1280);
+});
+
+test("regression: empty widgets_values_named falls back to positional widgets_values in subgraphs", () => {
+  const objectInfo = {
+    PrimitiveInt: { input: { required: { value: ["INT", { default: 0, control_after_generate: true }] } } },
+    EmptyHunyuanLatentVideo: { input: { required: { width: ["INT", {}], height: ["INT", {}], length: ["INT", {}], batch_size: ["INT", {}] } } },
+    SaveVideo: { input: { required: { video: ["VIDEO", {}] } } },
+  };
+  const editorGraph = {
+    nodes: [
+      {
+        id: 10,
+        type: "sg-empty-named",
+        inputs: [],
+        outputs: [{ name: "VIDEO", type: "VIDEO", links: [1] }],
+        widgets_values_named: {},
+        widgets_values: [1280, 720],
+      },
+      { id: 20, type: "SaveVideo", inputs: [{ name: "video", type: "VIDEO", link: 1 }], outputs: [], widgets_values: [] },
+    ],
+    links: [[1, 10, 0, 20, 0, "VIDEO"]],
+    definitions: {
+      subgraphs: [
+        {
+          id: "sg-empty-named",
+          inputs: [
+            { name: "w", type: "INT", linkIds: [10] },
+            { name: "h", type: "INT", linkIds: [11] },
+          ],
+          outputs: [{ name: "VIDEO", type: "VIDEO", linkIds: [14] }],
+          nodes: [
+            { id: 1, type: "PrimitiveInt", inputs: [{ name: "value", type: "INT", link: 10, widget: { name: "value" } }], outputs: [{ name: "INT", type: "INT", links: [12] }], widgets_values: [512, "fixed"] },
+            { id: 2, type: "PrimitiveInt", inputs: [{ name: "value", type: "INT", link: 11, widget: { name: "value" } }], outputs: [{ name: "INT", type: "INT", links: [13] }], widgets_values: [512, "fixed"] },
+            { id: 3, type: "EmptyHunyuanLatentVideo", inputs: [{ name: "width", type: "INT", link: 12, widget: { name: "width" } }, { name: "height", type: "INT", link: 13, widget: { name: "height" } }], outputs: [{ name: "LATENT", type: "LATENT", links: [14] }], widgets_values: [512, 512, 81, 1] },
+          ],
+          links: [
+            [10, -10, 0, 1, 0, "INT"],
+            [11, -10, 1, 2, 0, "INT"],
+            [12, 1, 0, 3, 0, "INT"],
+            [13, 2, 0, 3, 1, "INT"],
+            [14, 3, 0, -20, 0, "VIDEO"],
+          ],
+        },
+      ],
+    },
+  };
+  const prepared = prepareWorkflow(editorGraph, objectInfo);
+  assert.equal(prepared.graph["10:1"].inputs.value, 1280);
+  assert.equal(prepared.graph["10:2"].inputs.value, 720);
+  applyWorkflowParameters(prepared, { capability: "video", aspectRatio: "9:16", resolution: "720p" });
+  assert.equal(prepared.graph["10:1"].inputs.value, 720);
+  assert.equal(prepared.graph["10:2"].inputs.value, 1280);
+});
+
+test("regression: float(a) FPS tracing, FPS write protection, Chinese titles, null mpSpec, non-size nodes, and specMin", () => {
+  // 1. float(a) in CreateVideo.fps traces FPS=25 and protects FPS primitive in a * b + 1
+  const floatFps = prepareWorkflow(
+    {
+      "1": { class_type: "PrimitiveInt", inputs: { value: 25 } },
+      "2": { class_type: "PrimitiveInt", inputs: { value: 5 } },
+      "3": { class_type: "ComfyMathExpression", inputs: { expression: "float(a)", "values.a": ["1", 0] } },
+      "4": { class_type: "ComfyMathExpression", inputs: { expression: "a * b + 1", "values.a": ["2", 0], "values.b": ["1", 0] } },
+      "5": { class_type: "EmptyLTXVLatentVideo", inputs: { width: 1280, height: 720, length: ["4", 1] } },
+      "6": { class_type: "CreateVideo", inputs: { images: ["5", 0], fps: ["3", 0] } },
+      "7": { class_type: "SaveVideo", inputs: { video: ["6", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(floatFps, { capability: "video", duration: 15 });
+  assert.equal(floatFps.graph["1"].inputs.value, 25);
+  assert.equal(floatFps.graph["2"].inputs.value, 15);
+
+  // 2. Untitled primitive chaining from a titled FPS primitive stays protected; direct length/duration linked to FPS never overwrites FPS
+  const fpsGuard = prepareWorkflow(
+    {
+      "1": { class_type: "PrimitiveInt", _meta: { title: "Frame Rate" }, inputs: { value: 24 } },
+      "2": { class_type: "PrimitiveInt", inputs: { value: ["1", 0] } },
+      "3": { class_type: "PrimitiveInt", inputs: { value: 5 } },
+      "4": { class_type: "ComfyMathExpression", inputs: { expression: "a * b + 1", "values.a": ["3", 0], "values.b": ["2", 0] } },
+      "5": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: 1280, height: 720, length: ["4", 1] } },
+      "6": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: 1280, height: 720, length: ["1", 0] } },
+      "7": { class_type: "CustomVideoNode", inputs: { duration: ["1", 0], video: ["5", 0], aux: ["6", 0] } },
+      "8": { class_type: "CreateVideo", inputs: { images: ["7", 0], fps: ["1", 0] } },
+      "9": { class_type: "SaveVideo", inputs: { video: ["8", 0] } },
+    },
+    null,
+  );
+  applyWorkflowParameters(fpsGuard, { capability: "video", duration: 15 });
+  assert.equal(fpsGuard.graph["1"].inputs.value, 24);
+  assert.equal(fpsGuard.graph["3"].inputs.value, 15);
+  assert.equal(fpsGuard.graph["6"].inputs.length, 361);
+
+  // 3. Chinese titles without surrounding spaces (视频时长 / 视频帧率 / 时长（秒） / 每秒帧数)
+  for (const [durTitle, fpsTitle] of [["视频时长", "视频帧率"], ["时长（秒）", "每秒帧数"]]) {
+    const zhTitles = prepareWorkflow(
+      {
+        "1": { class_type: "PrimitiveInt", _meta: { title: fpsTitle }, inputs: { value: 25 } },
+        "2": { class_type: "PrimitiveInt", _meta: { title: durTitle }, inputs: { value: 5 } },
+        "3": { class_type: "ComfyMathExpression", inputs: { expression: "a * b + 1", "values.a": ["2", 0], "values.b": ["1", 0] } },
+        "4": { class_type: "EmptyLTXVLatentVideo", inputs: { width: 1280, height: 720, length: ["3", 1] } },
+        "5": { class_type: "SaveVideo", inputs: { video: ["4", 0] } },
+      },
+      null,
+    );
+    applyWorkflowParameters(zhTitles, { capability: "video", duration: 15 });
+    assert.equal(zhTitles.graph["1"].inputs.value, 25);
+    assert.equal(zhTitles.graph["2"].inputs.value, 15);
+  }
+
+  // 4. ResolutionSelector null mpSpec bounds, NON_SIZE_GENERATOR_CLASS exclusion, and specMin/specMax clamping
+  const specObjectInfo = {
+    ResolutionSelector: { input: { required: { megapixels: ["FLOAT", { min: null, max: null, step: null }] } } },
+    EmptyHunyuanLatentVideo: { input: { required: { length: ["INT", { min: 17, max: 201 }] } } },
+  };
+  const miscGuards = prepareWorkflow(
+    {
+      "1": { class_type: "ResolutionSelector", inputs: { aspect_ratio: "16:9 (Widescreen)", megapixels: 0.8, multiple: 32 } },
+      "2": { class_type: "WanImageToVideoCrop", inputs: { width: 512, height: 512, length: 49, ref: ["1", 0] } },
+      "3": { class_type: "EmptyHunyuanLatentVideo", inputs: { width: 1280, height: 720, length: 81, ref: ["2", 0] } },
+      "4": { class_type: "CreateVideo", inputs: { images: ["3", 0], fps: 16 } },
+      "5": { class_type: "SaveVideo", inputs: { video: ["4", 0] } },
+    },
+    specObjectInfo,
+  );
+  applyWorkflowParameters(miscGuards, { capability: "video", aspectRatio: "9:16", resolution: "720p", duration: 0.5 });
+  assert.equal(miscGuards.graph["1"].inputs.megapixels, 0.88);
+  assert.equal(miscGuards.graph["2"].inputs.width, 512);
+  assert.equal(miscGuards.graph["2"].inputs.height, 512);
+  assert.equal(miscGuards.graph["2"].inputs.length, 49);
+  assert.equal(miscGuards.graph["3"].inputs.length, 17);
+
+  applyWorkflowParameters(miscGuards, { capability: "video", duration: 15 });
+  assert.equal(miscGuards.graph["3"].inputs.length, 201);
+});

@@ -10,8 +10,8 @@ const SCALAR_PRIMITIVE_CLASS = /^(Primitive(?:Int|Float)|(?:INT|Float|Number)Con
 const SCALAR_VALUE_KEYS = ["value", "number", "int", "float", "val", "Xi", "Xf"];
 const MATH_EXPR_CLASS = /^(ComfyMathExpression|MathExpression(?:\|.*)?|SimpleMath\+?)$/i;
 const RESIZE_IMAGE_CLASS = /^(ResizeImageMaskNode|ImageResize.*|ImageScale|ResizeAndPadImage)$/i;
-const FPS_TITLE = /(?:^|[\s(_-])(fps|frame[\s_-]*rate|帧率)(?:$|[\s)_-])/i;
-const DURATION_TITLE = /(?:^|[\s(_-])(duration|seconds?|时长|秒)(?:$|[\s)_-])/i;
+const FPS_TITLE = /(?:(?:^|[\s(_-])(?:fps|frame[\s_-]*rate)(?:$|[\s)_-])|帧率|每秒帧数)/i;
+const DURATION_TITLE = /(?:(?:^|[\s(_-])(?:duration|seconds?)(?:$|[\s)_-])|时长|秒数|(?:^|[\s（(_-])秒(?:$|[\s）)_-]))/i;
 
 const RESOLUTION_SELECTOR_RATIOS = {
   "1:1": "1:1 (Square)",
@@ -57,6 +57,7 @@ function roundToStep(value, step) {
 function gcd(a, b) {
   let x = Math.abs(Math.round(a));
   let y = Math.abs(Math.round(b));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return 1;
   while (y !== 0) {
     const next = x % y;
     x = y;
@@ -267,7 +268,7 @@ function resolveScalarPrimitive(graph, nodeId, depth = 0, visited = new Set()) {
 function parseLinearMathExpr(expr) {
   let s = String(expr ?? "").trim();
   while (/^\(([^()]*)\)$/.test(s)) s = s.slice(1, -1).trim();
-  const wrapped = /^(?:int|floor|round|ceil)\s*\(([^()]*)\)$/i.exec(s);
+  const wrapped = /^(?:int|float|floor|round|ceil)\s*\(([^()]*)\)$/i.exec(s);
   if (wrapped) s = wrapped[1].trim();
   if (/^[a-z]$/i.test(s)) return { varName: s, divisor: 1, multiplier: 1 };
   const divMatch = /^([a-z])\s*\/\/?\s*(\d+(?:\.\d+)?)$/i.exec(s);
@@ -367,7 +368,7 @@ function isResolutionSelectorNode(node) {
   return classType === "ResolutionSelector" || (typeof inputs.megapixels === "number" && ("aspect_ratio" in inputs || "ratio" in inputs));
 }
 
-function resolveDimensionTarget(graph, nodeId, key, depth = 0, visited = new Set()) {
+function resolveDimensionTarget(graph, nodeId, key, depth = 0, visited = new Set(), axis = key) {
   const node = graph[nodeId];
   if (!node || depth > 6) return null;
   const raw = node.inputs?.[key];
@@ -384,13 +385,13 @@ function resolveDimensionTarget(graph, nodeId, key, depth = 0, visited = new Set
   const scalar = findScalarWidget(src);
   if (scalar) return { kind: "primitive", nodeId: srcId, widget: scalar.widget, value: scalar.value, scaleDivisor: 1 };
   const scalarLink = findScalarLinkKey(src);
-  if (scalarLink) return resolveDimensionTarget(graph, srcId, scalarLink, depth + 1, nextVisited);
+  if (scalarLink) return resolveDimensionTarget(graph, srcId, scalarLink, depth + 1, nextVisited, axis);
   const srcClass = String(src.class_type ?? "");
   if (MATH_EXPR_CLASS.test(srcClass)) {
     const linear = parseLinearMathExpr(src.inputs?.expression ?? src.inputs?.value);
     if (linear && linear.multiplier === 1 && linear.divisor >= 1) {
       const varKey = `values.${linear.varName}` in (src.inputs ?? {}) ? `values.${linear.varName}` : linear.varName;
-      const upstream = resolveDimensionTarget(graph, srcId, varKey, depth + 1, nextVisited);
+      const upstream = resolveDimensionTarget(graph, srcId, varKey, depth + 1, nextVisited, axis);
       if (upstream && (upstream.kind === "direct" || upstream.kind === "primitive")) {
         return { ...upstream, scaleDivisor: upstream.scaleDivisor * linear.divisor };
       }
@@ -401,8 +402,12 @@ function resolveDimensionTarget(graph, nodeId, key, depth = 0, visited = new Set
     const imgId = src.inputs.image[0];
     const imgNode = graph[imgId];
     if (imgNode && RESIZE_IMAGE_CLASS.test(String(imgNode.class_type ?? ""))) {
-      const dimKey = Object.keys(imgNode.inputs ?? {}).find((k) => leafKey(k) === key);
-      if (dimKey) return resolveDimensionTarget(graph, imgId, dimKey, depth + 1, nextVisited);
+      const targetAxis =
+        /^GetImageSize\+?$/i.test(srcClass) && (raw[1] === 0 || raw[1] === 1)
+          ? (raw[1] === 0 ? "width" : "height")
+          : axis;
+      const dimKey = Object.keys(imgNode.inputs ?? {}).find((k) => leafKey(k) === targetAxis);
+      if (dimKey) return resolveDimensionTarget(graph, imgId, dimKey, depth + 1, nextVisited, targetAxis);
     }
   }
   return null;
@@ -435,7 +440,12 @@ function resolveFrameCountTarget(graph, nodeId, frameKey, fpsSourceNodes, depth 
   const nextVisited = new Set(visited);
   nextVisited.add(srcId);
   const scalar = resolveScalarPrimitive(graph, srcId, depth, visited);
-  if (scalar) return { kind: "frames", nodeId: scalar.nodeId, widget: scalar.widget, currentFrames: scalar.value };
+  if (scalar) {
+    if (fpsSourceNodes.has(srcId) || fpsSourceNodes.has(scalar.nodeId)) {
+      return depth === 0 ? { kind: "frames", nodeId, widget: frameKey, currentFrames: scalar.value } : null;
+    }
+    return { kind: "frames", nodeId: scalar.nodeId, widget: scalar.widget, currentFrames: scalar.value };
+  }
   if (MATH_EXPR_CLASS.test(String(src.class_type ?? ""))) {
     const expr = String(src.inputs?.expression ?? src.inputs?.value ?? "");
     const linear = parseLinearMathExpr(expr);
@@ -455,13 +465,17 @@ function resolveFrameCountTarget(graph, nodeId, frameKey, fpsSourceNodes, depth 
         continue;
       }
       const upScalar = resolveScalarPrimitive(graph, upId, depth + 1, nextVisited);
-      if (upScalar && !fpsSourceNodes.has(upScalar.nodeId)) {
-        candidates.push({
-          varName,
-          nodeId: upScalar.nodeId,
-          widget: upScalar.widget,
-          titles: upScalar.titles,
-        });
+      if (upScalar) {
+        if (fpsSourceNodes.has(upScalar.nodeId)) {
+          fpsVars.add(varName);
+        } else {
+          candidates.push({
+            varName,
+            nodeId: upScalar.nodeId,
+            widget: upScalar.widget,
+            titles: upScalar.titles,
+          });
+        }
       }
     }
     const titled = candidates.find((c) => c.titles.some((t) => DURATION_TITLE.test(t)));
@@ -477,37 +491,46 @@ function alignVideoFrameCount(rawFrames, classType, frameKey, currentFrames, obj
   const spec =
     objectInfo?.[classType]?.input?.required?.[frameKey]?.[1] ??
     objectInfo?.[classType]?.input?.optional?.[frameKey]?.[1];
-  const specStep = Number(spec?.step);
-  const specMin = Number(spec?.min);
-  const specMax = Number(spec?.max);
+  const specStep = spec?.step != null ? Number(spec.step) : NaN;
+  const specMin = spec?.min != null ? Number(spec.min) : NaN;
+  const specMax = spec?.max != null ? Number(spec.max) : NaN;
+  const hasSpecMin = Number.isFinite(specMin) && specMin > 0;
+  const hasSpecMax = Number.isFinite(specMax) && specMax > 0;
   let step = 1;
   let min = 1;
+  let offset = 1;
   if (Number.isFinite(specStep) && specStep > 1) {
     step = specStep;
-    min = Number.isFinite(specMin) && specMin > 0 ? specMin : 1;
+    min = hasSpecMin ? specMin : 1;
+    offset = min % step;
   } else if (/MiniMaxH3/i.test(classType)) {
     step = 17;
     min = 5;
+    offset = 5;
   } else if (/LTXV|Cosmos(?!Predict2)/i.test(classType)) {
     step = 8;
     min = 1;
+    offset = 1;
   } else if (/Mochi/i.test(classType)) {
     step = 6;
     min = 7;
+    offset = 1;
   } else if (/Wan|Hunyuan|HyVideo|Kandinsky|ARVideo|CosmosPredict2/i.test(classType) || (Number.isFinite(currentFrames) && currentFrames > 1 && (currentFrames - 1) % 4 === 0)) {
     step = 4;
     min = 5;
+    offset = 1;
   }
+  if (hasSpecMin) min = Math.max(min, specMin);
   if (step > 1) {
-    const offset = min % step;
-    let frames = Math.max(min, Math.round((rawFrames - offset) / step) * step + offset);
-    if (Number.isFinite(specMax) && specMax > 0 && frames > specMax) {
-      frames = Math.max(min, Math.floor((specMax - offset) / step) * step + offset);
+    const minAligned = min <= offset ? offset : Math.ceil((min - offset) / step) * step + offset;
+    let frames = Math.max(minAligned, Math.round((rawFrames - offset) / step) * step + offset);
+    if (hasSpecMax && frames > specMax) {
+      frames = Math.max(minAligned, Math.floor((specMax - offset) / step) * step + offset);
     }
     return frames;
   }
   let frames = Math.max(min, Math.round(rawFrames));
-  if (Number.isFinite(specMax) && specMax > 0 && frames > specMax) {
+  if (hasSpecMax && frames > specMax) {
     frames = Math.max(min, Math.floor(specMax));
   }
   return frames;
@@ -593,7 +616,7 @@ export function applyWorkflowParameters(prepared, request, { loaders, outputs, c
         const allowAutoRatio = isVideo || !hasAppModeInputs;
         if (!allowAutoRatio && !explicitAppWidget) continue;
         if (typeof inputs[key] !== "string") continue;
-        const allowed = comboOptions?.[`${id}.${key}`];
+        const allowed = comboOptions?.[`${id}.${key}`] ?? (classType === "ResolutionSelector" ? Object.values(RESOLUTION_SELECTOR_RATIOS) : null);
         if (Array.isArray(allowed) && allowed.length > 0) {
           if (!comboContainsAspectRatios(allowed)) continue;
           const matched = matchAspectRatioOption(allowed, effectiveRatioInfo.text, effectiveRatioInfo.ratio, resCheck);
@@ -607,14 +630,6 @@ export function applyWorkflowParameters(prepared, request, { loaders, outputs, c
               anyRatioRejected = true;
               workflowRejectedRatio = kept;
             }
-          }
-          continue;
-        }
-        if (classType === "ResolutionSelector") {
-          const fallbackOpt = RESOLUTION_SELECTOR_RATIOS[effectiveRatioInfo.text];
-          if (fallbackOpt) {
-            inputs[key] = fallbackOpt;
-            anyRatioAccepted = true;
           }
           continue;
         }
@@ -659,9 +674,9 @@ export function applyWorkflowParameters(prepared, request, { loaders, outputs, c
         }
         if (targetPixels > 0) {
           const mpSpec = objectInfo?.[classType]?.input?.required?.megapixels?.[1];
-          const minMp = Number.isFinite(Number(mpSpec?.min)) ? Number(mpSpec.min) : 0.1;
-          const maxMp = Number.isFinite(Number(mpSpec?.max)) ? Number(mpSpec.max) : 16;
-          const stepMp = Number.isFinite(Number(mpSpec?.step)) && Number(mpSpec.step) > 0 ? Number(mpSpec.step) : 0.01;
+          const minMp = mpSpec?.min != null && Number.isFinite(Number(mpSpec.min)) ? Number(mpSpec.min) : 0.1;
+          const maxMp = mpSpec?.max != null && Number.isFinite(Number(mpSpec.max)) && Number(mpSpec.max) > 0 ? Number(mpSpec.max) : 16;
+          const stepMp = mpSpec?.step != null && Number.isFinite(Number(mpSpec.step)) && Number(mpSpec.step) > 0 ? Number(mpSpec.step) : 0.01;
           const rawMp = Math.min(maxMp, Math.max(minMp, targetPixels / (1024 * 1024)));
           inputs.megapixels = Number((Math.round(rawMp / stepMp) * stepMp).toFixed(4));
         }
@@ -669,7 +684,8 @@ export function applyWorkflowParameters(prepared, request, { loaders, outputs, c
     }
 
     const allowImageLatent = !hasAppModeInputs && reachable;
-    const matchesSizeNode = SIZE_GENERATOR_NODE.test(classType) || (isVideo && reachable && isVideoDimensionNode(node, classType, loaders, outputs));
+    const isNonSizeNode = NON_SIZE_GENERATOR_CLASS.test(classType);
+    const matchesSizeNode = !isNonSizeNode && (SIZE_GENERATOR_NODE.test(classType) || (isVideo && reachable && isVideoDimensionNode(node, classType, loaders, outputs)));
     const shouldResizeLatent =
       (((isVideo && reachable) || allowImageLatent) && matchesSizeNode) ||
       appModeSizeNodes.has(id) ||
@@ -692,47 +708,60 @@ export function applyWorkflowParameters(prepared, request, { loaders, outputs, c
             ? keptNodeRatio.get(id)
             : ((isVideo || !hasAppModeInputs || appModeRatioLinkedNodes.has(id)) && anyRatioRejected && !anyRatioAccepted ? workflowRejectedRatio : undefined);
           const ratioRejected = keptOverride !== undefined;
-          const fallbackRatio = (widthTarget.value / Math.max(1, widthTarget.scaleDivisor)) / Math.max(1, heightTarget.value / Math.max(1, heightTarget.scaleDivisor));
+          const rawW = widthTarget.value / Math.max(1, widthTarget.scaleDivisor);
+          const rawH = heightTarget.value / Math.max(1, heightTarget.scaleDivisor);
+          const hasValidDims = Number.isFinite(rawW) && rawW > 0 && Number.isFinite(rawH) && rawH > 0;
+          const fallbackRatio = hasValidDims ? rawW / rawH : null;
           const effectiveRatio = ratioRejected ? (keptOverride ?? fallbackRatio) : (effectiveRatioInfo?.ratio ?? fallbackRatio);
-          const effectiveRatioText = ratioRejected ? simplifyRatioText(effectiveRatio * 1000, 1000) : (effectiveRatioInfo?.text ?? "");
-          const baseStep = resolveLatentStep(classType, isVideo, objectInfo);
-          const stepW = Math.max(baseStep, Math.round(baseStep * widthTarget.scaleDivisor));
-          const stepH = Math.max(baseStep, Math.round(baseStep * heightTarget.scaleDivisor));
-          const nodeResInfo = resolveRequestedDimensions({
-            exactPixels,
-            resRaw,
-            isVideo,
-            effectiveRatio,
-            effectiveRatioText,
-          });
-          const shortSide = nodeResInfo?.shortSide ?? (ratioRejected && nodeResInfo?.exactW && nodeResInfo?.exactH ? Math.min(nodeResInfo.exactW, nodeResInfo.exactH) : null);
-          let nextW = widthTarget.value;
-          let nextH = heightTarget.value;
-          if (!ratioRejected && nodeResInfo?.exactW && nodeResInfo?.exactH) {
-            nextW = roundToStep(nodeResInfo.exactW, stepW);
-            nextH = roundToStep(nodeResInfo.exactH, stepH);
-          } else if (shortSide) {
-            if (effectiveRatio >= 1) {
-              nextH = roundToStep(shortSide, stepH);
-              nextW = roundToStep(shortSide * effectiveRatio, stepW);
-            } else {
-              nextW = roundToStep(shortSide, stepW);
-              nextH = roundToStep(shortSide / effectiveRatio, stepH);
+          if (effectiveRatio !== null && Number.isFinite(effectiveRatio) && effectiveRatio > 0) {
+            const effectiveRatioText = ratioRejected ? simplifyRatioText(effectiveRatio * 1000, 1000) : (effectiveRatioInfo?.text ?? "");
+            const baseStep = resolveLatentStep(classType, isVideo, objectInfo);
+            const stepW = Math.max(baseStep, Math.round(baseStep * widthTarget.scaleDivisor));
+            const stepH = Math.max(baseStep, Math.round(baseStep * heightTarget.scaleDivisor));
+            const nodeResInfo = resolveRequestedDimensions({
+              exactPixels,
+              resRaw,
+              isVideo,
+              effectiveRatio,
+              effectiveRatioText,
+            });
+            const shortSide = nodeResInfo?.shortSide ?? (ratioRejected && nodeResInfo?.exactW && nodeResInfo?.exactH ? Math.min(nodeResInfo.exactW, nodeResInfo.exactH) : null);
+            let nextW = null;
+            let nextH = null;
+            if (!ratioRejected && nodeResInfo?.exactW && nodeResInfo?.exactH) {
+              nextW = roundToStep(nodeResInfo.exactW, stepW);
+              nextH = roundToStep(nodeResInfo.exactH, stepH);
+            } else if (shortSide) {
+              if (effectiveRatio >= 1) {
+                nextH = roundToStep(shortSide, stepH);
+                nextW = roundToStep(shortSide * effectiveRatio, stepW);
+              } else {
+                nextW = roundToStep(shortSide, stepW);
+                nextH = roundToStep(shortSide / effectiveRatio, stepH);
+              }
+            } else if (effectiveRatioInfo && !ratioRejected) {
+              const maxSide = Math.max(widthTarget.value, heightTarget.value);
+              const areaBase = hasValidDims
+                ? widthTarget.value * heightTarget.value
+                : (Number.isFinite(maxSide) && maxSide > 0 ? maxSide ** 2 : 0);
+              if (areaBase > 0) {
+                const area = Math.max(stepW * stepH, areaBase);
+                nextW = roundToStep(Math.sqrt(area * effectiveRatio), stepW);
+                nextH = roundToStep(Math.sqrt(area / effectiveRatio), stepH);
+              }
             }
-          } else if (effectiveRatioInfo && !ratioRejected) {
-            const area = Math.max(stepW * stepH, widthTarget.value * heightTarget.value);
-            nextW = roundToStep(Math.sqrt(area * effectiveRatio), stepW);
-            nextH = roundToStep(Math.sqrt(area / effectiveRatio), stepH);
-          }
-          const sharedPrimitive = widthTarget.nodeId === heightTarget.nodeId && widthTarget.widget === heightTarget.widget && nextW !== nextH;
-          if (sharedPrimitive) {
-            inputs.width = roundToStep(nextW / widthTarget.scaleDivisor, baseStep);
-            inputs.height = roundToStep(nextH / heightTarget.scaleDivisor, baseStep);
-          } else {
-            graph[widthTarget.nodeId].inputs[widthTarget.widget] = nextW;
-            graph[heightTarget.nodeId].inputs[heightTarget.widget] = nextH;
-            updatedDimTargets.add(wKey);
-            updatedDimTargets.add(hKey);
+            if (Number.isFinite(nextW) && nextW > 0 && Number.isFinite(nextH) && nextH > 0) {
+              const sharedPrimitive = widthTarget.nodeId === heightTarget.nodeId && widthTarget.widget === heightTarget.widget && nextW !== nextH;
+              if (sharedPrimitive) {
+                inputs.width = roundToStep(nextW / widthTarget.scaleDivisor, baseStep);
+                inputs.height = roundToStep(nextH / heightTarget.scaleDivisor, baseStep);
+              } else {
+                graph[widthTarget.nodeId].inputs[widthTarget.widget] = nextW;
+                graph[heightTarget.nodeId].inputs[heightTarget.widget] = nextH;
+                updatedDimTargets.add(wKey);
+                updatedDimTargets.add(hKey);
+              }
+            }
           }
         }
       }
@@ -760,10 +789,12 @@ export function applyWorkflowParameters(prepared, request, { loaders, outputs, c
           }
         } else if (isLink(val)) {
           const scalar = resolveScalarPrimitive(graph, val[0]);
-          if (scalar) graph[scalar.nodeId].inputs[scalar.widget] = duration;
+          if (scalar && !fpsSourceNodes.has(val[0]) && !fpsSourceNodes.has(scalar.nodeId)) {
+            graph[scalar.nodeId].inputs[scalar.widget] = duration;
+          }
         }
       }
-      if (VIDEO_FRAME_NODE.test(classType) || isVideoDimensionNode(node, classType, loaders, outputs)) {
+      if (!isNonSizeNode && (VIDEO_FRAME_NODE.test(classType) || isVideoDimensionNode(node, classType, loaders, outputs))) {
         const frameKey = FRAME_COUNT_KEYS.find((k) => hasNumericOrLink(inputs, k));
         if (frameKey) {
           const target = resolveFrameCountTarget(graph, id, frameKey, fpsSourceNodes);

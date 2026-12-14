@@ -206,8 +206,12 @@ function buildScope(nodes, links, defs, prefix, parent, instance, def, depth) {
   // 子图实例上提出来的控件值按子图定义里「接到控件上的子图端口」排序，
   // 不按实例的 inputs 排：实例只列出作者连过或改过的口，两边长度和顺序常常对不上。
   if (instance) {
-    if (instance.widgets_values_named && !Array.isArray(instance.widgets_values_named) && typeof instance.widgets_values_named === "object") {
-      for (const [name, value] of Object.entries(instance.widgets_values_named)) {
+    const namedEntries =
+      instance.widgets_values_named && !Array.isArray(instance.widgets_values_named) && typeof instance.widgets_values_named === "object"
+        ? Object.entries(instance.widgets_values_named)
+        : [];
+    if (namedEntries.length > 0) {
+      for (const [name, value] of namedEntries) {
         scope.boundaryWidgetValue.set(name, value);
       }
     } else if (Array.isArray(instance.widgets_values)) {
