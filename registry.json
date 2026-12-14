@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-14",
   "builtins": [
     {
       "id": "beeftv-plugin-ll2",
@@ -96,7 +96,7 @@
       "id": "beeftv-plugin-market",
       "packageName": "beeftv-plugin-market",
       "name": "插件市场",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "description": "浏览官方推荐列表与 npm 社区插件，一键安装、更新与管理 BeefTV 插件。",
       "author": "BeefTV",
       "category": "system",
@@ -104,9 +104,9 @@
       "repo": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-market",
       "homepage": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-market",
       "readme": "https://raw.githubusercontent.com/Sunnyender-org/beeftv-plugins/main/plugins/beeftv-plugin-market/README.md",
-      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.7/beeftv-plugin-market-0.1.9.tgz",
-      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.7/dist/beeftv-plugin-market-0.1.9.tgz",
-      "sha256": "ea89548c26d97507c882dea6dd745219c7986a0ed5e74fa6d3977ad3587f7c74",
+      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.8/beeftv-plugin-market-0.1.10.tgz",
+      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.8/dist/beeftv-plugin-market-0.1.10.tgz",
+      "sha256": "c1951416590027c0d0b685c9d1fe34bb5400bfd98654076cc93a87e9a50f7a23",
       "tags": [
         "beeftv-plugin",
         "market"
@@ -165,16 +165,16 @@
       "packageName": "beeftv-plugin-comfyui",
       "npm": "beeftv-plugin-comfyui",
       "name": "ComfyUI",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "把本机或局域网里的 ComfyUI 接进 BeefTV：在 ComfyUI 里保存的工作流就是模型，画布上直接用它出图、出视频、出音频。",
       "author": "BeefTV",
       "category": "生成服务",
       "recommended": true,
       "repo": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-comfyui",
       "readme": "https://raw.githubusercontent.com/Sunnyender-org/beeftv-plugins/main/plugins/beeftv-plugin-comfyui/README.md",
-      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.0/beeftv-plugin-comfyui-0.2.1.tgz",
-      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.0/dist/beeftv-plugin-comfyui-0.2.1.tgz",
-      "sha256": "d8039b50bcd7aabceaa01be62ea0119436cf3b9764eb7b0dcc04cb096d9a5abf",
+      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.8/beeftv-plugin-comfyui-0.2.2.tgz",
+      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.8/dist/beeftv-plugin-comfyui-0.2.2.tgz",
+      "sha256": "39ef147d26ee781480b026f4ee3c6a00572c507015df3784ab6aa718f90b2f42",
       "tags": [
         "ComfyUI",
         "工作流",

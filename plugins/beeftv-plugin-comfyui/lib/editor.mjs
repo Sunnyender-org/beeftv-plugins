@@ -120,7 +120,10 @@ function assignWidgetValues(inputs, entries, values, state, connectionNames, fix
       continue;
     }
 
-    if (typeof type === "string" && (type.startsWith("COMFY_AUTOGROW_") || type.startsWith("COMFY_MATCHTYPE_") || type === "AUDIOUI" || type === "IMAGEUPLOAD")) {
+    if (
+      typeof type === "string" &&
+      (type.startsWith("COMFY_AUTOGROW_") || type.startsWith("COMFY_MATCHTYPE_") || type === "AUDIOUI" || type === "IMAGEUPLOAD" || type === "RESOLUTION_PREVIEW")
+    ) {
       continue;
     }
 
@@ -202,11 +205,21 @@ function buildScope(nodes, links, defs, prefix, parent, instance, def, depth) {
   }
   // 子图实例上提出来的控件值按子图定义里「接到控件上的子图端口」排序，
   // 不按实例的 inputs 排：实例只列出作者连过或改过的口，两边长度和顺序常常对不上。
-  if (instance && Array.isArray(instance.widgets_values)) {
-    const values = instance.widgets_values;
-    widgetBackedSlots(def).forEach((name, index) => {
-      if (index < values.length) scope.boundaryWidgetValue.set(name, values[index]);
-    });
+  if (instance) {
+    const namedEntries =
+      instance.widgets_values_named && !Array.isArray(instance.widgets_values_named) && typeof instance.widgets_values_named === "object"
+        ? Object.entries(instance.widgets_values_named)
+        : [];
+    if (namedEntries.length > 0) {
+      for (const [name, value] of namedEntries) {
+        scope.boundaryWidgetValue.set(name, value);
+      }
+    } else if (Array.isArray(instance.widgets_values)) {
+      const values = instance.widgets_values;
+      widgetBackedSlots(def).forEach((name, index) => {
+        if (index < values.length) scope.boundaryWidgetValue.set(name, values[index]);
+      });
+    }
   }
   for (const node of nodes) {
     if (node.mode !== 2 && node.mode !== 4 && SET_NODE_TYPES.has(node.type)) {
