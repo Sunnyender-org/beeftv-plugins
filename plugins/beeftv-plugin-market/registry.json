@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-14",
   "builtins": [
     {
       "id": "beeftv-plugin-ll2",
@@ -145,16 +145,16 @@
       "packageName": "beeftv-plugin-comfyui",
       "npm": "beeftv-plugin-comfyui",
       "name": "ComfyUI",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "把本机或局域网里的 ComfyUI 接进 BeefTV：在 ComfyUI 里保存的工作流就是模型，画布上直接用它出图、出视频、出音频。",
       "author": "BeefTV",
       "category": "生成服务",
       "recommended": true,
       "repo": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-comfyui",
       "readme": "https://raw.githubusercontent.com/Sunnyender-org/beeftv-plugins/main/plugins/beeftv-plugin-comfyui/README.md",
-      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.0/beeftv-plugin-comfyui-0.2.1.tgz",
-      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.0/dist/beeftv-plugin-comfyui-0.2.1.tgz",
-      "sha256": "d8039b50bcd7aabceaa01be62ea0119436cf3b9764eb7b0dcc04cb096d9a5abf",
+      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.8/beeftv-plugin-comfyui-0.2.2.tgz",
+      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.8/dist/beeftv-plugin-comfyui-0.2.2.tgz",
+      "sha256": "39ef147d26ee781480b026f4ee3c6a00572c507015df3784ab6aa718f90b2f42",
       "tags": [
         "ComfyUI",
         "工作流",
