@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-14",
+  "updatedAt": "2026-12-16",
   "builtins": [
     {
       "id": "beeftv-plugin-ll2",
@@ -96,7 +96,7 @@
       "id": "beeftv-plugin-market",
       "packageName": "beeftv-plugin-market",
       "name": "插件市场",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "description": "浏览官方推荐列表与 npm 社区插件，一键安装、更新与管理 BeefTV 插件。",
       "author": "BeefTV",
       "category": "system",
@@ -104,9 +104,9 @@
       "repo": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-market",
       "homepage": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-market",
       "readme": "https://raw.githubusercontent.com/Sunnyender-org/beeftv-plugins/main/plugins/beeftv-plugin-market/README.md",
-      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.8/beeftv-plugin-market-0.1.10.tgz",
-      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.8/dist/beeftv-plugin-market-0.1.10.tgz",
-      "sha256": "c1951416590027c0d0b685c9d1fe34bb5400bfd98654076cc93a87e9a50f7a23",
+      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.9/beeftv-plugin-market-0.1.11.tgz",
+      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.9/dist/beeftv-plugin-market-0.1.11.tgz",
+      "sha256": "cde4371f9d143f8da4c293d87040f9f3a4494e93cb6eff55559c00f86acdf4a1",
       "tags": [
         "beeftv-plugin",
         "market"
@@ -114,29 +114,6 @@
     }
   ],
   "plugins": [
-    {
-      "id": "beeftv-plugin-character-replacement",
-      "packageName": "beeftv-plugin-character-replacement",
-      "npm": "beeftv-plugin-character-replacement",
-      "name": "AI 角色替换工作室",
-      "version": "0.1.6",
-      "description": "面向短剧与漫剧的二阶段角色替换插件：关键帧角色替换（含 SVG 框位图引导）+ 视频角色替换（replace_element）+ 全片时间轴回插。",
-      "author": "BeefTV",
-      "category": "短剧与视频创作",
-      "recommended": true,
-      "repo": "https://github.com/Sunnyender-org/beeftv-plugins/tree/main/plugins/beeftv-plugin-character-replacement",
-      "readme": "https://raw.githubusercontent.com/Sunnyender-org/beeftv-plugins/main/plugins/beeftv-plugin-character-replacement/README.md",
-      "tarball": "https://github.com/Sunnyender-org/beeftv-plugins/releases/download/v0.3.0/beeftv-plugin-character-replacement-0.1.6.tgz",
-      "mirrorTarball": "https://cdn.jsdelivr.net/gh/Sunnyender-org/beeftv-plugins@v0.3.0/dist/beeftv-plugin-character-replacement-0.1.6.tgz",
-      "sha256": "9024f9e02df802b9522792815db6b766b5c4edae06acd1324663914924cb9a76",
-      "tags": [
-        "画布节点",
-        "角色替换",
-        "时间轴回插",
-        "助手工具",
-        "技能"
-      ]
-    },
     {
       "id": "beeftv-plugin-colab",
       "packageName": "beeftv-plugin-colab",
