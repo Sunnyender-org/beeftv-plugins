@@ -13,6 +13,7 @@ import {
   setInput,
   workflowOutputKind,
 } from "./lib/workflow.mjs";
+import { pruneUnusedMediaSlots } from "./lib/prune-media.mjs";
 
 const WORKFLOW_DIR = "workflows";
 const OBJECT_INFO_TTL = 5 * 60 * 1000;
@@ -184,12 +185,24 @@ async function preparePrompt(request, ctx) {
       const limit = slots.length === 0 ? `不接收${KIND_LABEL[kind]}` : `最多接收 ${slots.length} 个${KIND_LABEL[kind]}`;
       return { status: "failed", message: `这个工作流${limit}，这次给了 ${supplied[kind].length} 个` };
     }
-    // 给的素材比位置少时，其余位置用工作流里原来选的文件。
+    // 给的素材比位置少时，其余位置默认用工作流里原来选的文件；显式空占位槽会在上传后裁剪。
     for (const [index, reference] of supplied[kind].entries()) {
       const uploaded = await upload(ctx, reference, `${key}-${kind}-${index + 1}`);
       setInput(prepared.graph, slots[index], slots[index].mode === "url" ? uploaded.url : uploaded.annotated);
     }
   }
+
+  const pruned = pruneUnusedMediaSlots(
+    prepared.graph,
+    targets,
+    {
+      image: supplied.image.length,
+      video: supplied.video.length,
+      audio: supplied.audio.length,
+    },
+    prepared.objectInfo,
+  );
+  if (!pruned.ok) return { status: "failed", message: pruned.message };
 
   applyWorkflowParameters(prepared, request);
   randomizeSeeds(prepared);
