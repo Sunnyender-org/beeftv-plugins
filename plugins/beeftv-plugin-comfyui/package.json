@@ -18,6 +18,9 @@
     "video",
     "audio"
   ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "beeftv": {
     "name": "ComfyUI",
     "contributes": {
